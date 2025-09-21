@@ -148,26 +148,26 @@ Security:
 ## 9) Phased Delivery Plan
 
 Phase 0 — Foundation (Design & Scaffolding)
-- [ ] Define repo layout (see Section 10).
-- [ ] Confirm Persian language code in Speechmatics.
+- [x] Define repo layout (see Section 10).
+- [x] Confirm Persian language code in Speechmatics.
 - [x] Decide UI stack (recommend WinUI 3/WPF).
 
 Phase 1 — Backend MVP (Microphone → Speechmatics → Console)
-- [ ] Implement Speechmatics client: [python.WebsocketClient()](GUIDE.md:75), [python.run_synchronously()](GUIDE.md:151).
-- [ ] Handle partial/final events: [python.ServerMessageType.AddPartialTranscript()](GUIDE.md:99), [python.ServerMessageType.AddTranscript()](GUIDE.md:104).
-- [ ] Local microphone capture using the pattern from [GUIDE.md](GUIDE.md:262) and [GUIDE.md](GUIDE.md:320) or simpler PyAudio loop ([GUIDE.md](GUIDE.md:253)).
-- [ ] Hardcode language="fa" for early tests.
-- [ ] Acceptance: prints Persian partials/finals in console.
+- [x] Implement Speechmatics client: [python.WebsocketClient()](GUIDE.md:75), [python.run_synchronously()](GUIDE.md:151).
+- [x] Handle partial/final events: [python.ServerMessageType.AddPartialTranscript()](GUIDE.md:99), [python.ServerMessageType.AddTranscript()](GUIDE.md:104).
+- [x] Local microphone capture using the pattern from [GUIDE.md](GUIDE.md:262) and [GUIDE.md](GUIDE.md:320) or simpler PyAudio loop ([GUIDE.md](GUIDE.md:253)).
+- [x] Hardcode language="fa" for early tests.
+- [x] Acceptance: prints Persian partials/finals in console.
 
 Phase 2 — Text Injection Prototype (Backend-only)
 - [x] Implement keystroke injection routine and the diff algorithm.
 - [x] Start/stop via simple CLI or keyboard hook for tests (temporary).
-- [ ] Acceptance: partials appear in the focused Notepad window live.
+- [x] Acceptance: partials appear in the focused Notepad window live.
 
 Phase 3 — Frontend Hotkey + Overlay
 - [x] Create WinUI/WPF shell with tray icon, overlay, and hotkey.
-- [ ] Wire UI → Backend control (start/stop).
-- [ ] Acceptance: Ctrl+D shows overlay, toggles backend; backend types into focused control.
+- [x] Wire UI → Backend control (start/stop).
+- [x] Acceptance: Ctrl+D shows overlay, toggles backend; backend types into focused control.
 
 Phase 4 — UX Hardening & RTL Excellence
 - [ ] Add user settings: language, partials on/off, max_delay, digit mode, auto-space, hotkey remapping.
@@ -291,5 +291,6 @@ Packaging:
 
 ## 14) Next Step
 
-- Confirm UI stack (WinUI 3 vs WPF vs alternative) and finalize Phase 0.
-- Begin Phase 1 Backend MVP using the patterns in [GUIDE.md](GUIDE.md:248), targeting language="fa" in [python.TranscriptionConfig()](GUIDE.md:129).
+- Phases 1-3 completed: Backend MVP, Text Injection Prototype, and Frontend Hotkey + Overlay are now functional.
+- Proceed to Phase 4: UX Hardening & RTL Excellence (add user settings, sound cues, digit conversion, etc.).
+- Test across common apps (Notepad, Word, VS Code, browsers) to ensure smooth experience.
