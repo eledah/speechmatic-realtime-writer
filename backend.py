@@ -414,6 +414,11 @@ class IPCServer:
 # ----------------------------
 
 def load_api_key() -> str:
+    # In packaged mode, enforce that API key originates from config.json
+    if os.environ.get("SPEECHDICTATION_PACKAGED") == "1":
+        if os.environ.get("SPEECHDICTATION_FROM_CONFIG") != "1":
+            logger.error("Packaged mode: API key must be provided via config.json. Aborting.")
+            sys.exit(1)
     key = os.environ.get("SPEECHMATICS_API_KEY")
     if not key:
         logger.error("SPEECHMATICS_API_KEY environment variable is not set.")
@@ -423,7 +428,9 @@ def load_api_key() -> str:
 
 async def main():
     logger.info("Starting backend service...")
-    load_dotenv(dotenv_path=os.path.join(os.path.dirname(__file__), "..", ".env"))
+    # Only load .env in development; packaged exe must NOT read from .env.
+    if os.environ.get("SPEECHDICTATION_PACKAGED") != "1":
+        load_dotenv(dotenv_path=os.path.join(os.path.dirname(__file__), "..", ".env"))
     api_key = load_api_key()
     bind_host = os.environ.get("BACKEND_BIND_HOST", DEFAULT_BIND_HOST)
     bind_port = int(os.environ.get("BACKEND_BIND_PORT", str(DEFAULT_BIND_PORT)))

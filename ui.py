@@ -100,13 +100,14 @@ class DictationApp:
         self.activity_monitor_thread = None
         self.monitoring = False
         
-        # Load environment variables (dev) and external config (packaged)
-        env_path = Path(__file__).parent / ".env"
-        if env_path.exists():
-            load_dotenv(env_path)
-            logger.info(f"Loaded .env from {env_path}")
-        else:
-            logger.info(f"No .env file found at {env_path}")
+        # Load .env only in development (not when running packaged/frozen)
+        if not getattr(sys, 'frozen', False):
+            env_path = Path(__file__).parent / ".env"
+            if env_path.exists():
+                load_dotenv(env_path)
+                logger.info(f"Loaded .env from {env_path}")
+            else:
+                logger.info(f"No .env file found at {env_path}")
 
         # Load config.json from app directory (for packaged exe and dev override)
         cfg = load_config()
@@ -116,12 +117,13 @@ class DictationApp:
             if isinstance(hotkey_val, str) and hotkey_val.strip():
                 self.hotkey = hotkey_val.strip()
                 logger.info(f"Hotkey set from config.json: {self.hotkey}")
+# Apply API key override
+api_key = cfg.get("api_key")
+if isinstance(api_key, str) and api_key.strip():
+    os.environ["SPEECHMATICS_API_KEY"] = api_key.strip()
+    os.environ["SPEECHDICTATION_FROM_CONFIG"] = "1"
+    logger.info("SPEECHMATICS_API_KEY loaded from config.json")
 
-            # Apply API key override
-            api_key = cfg.get("api_key")
-            if isinstance(api_key, str) and api_key.strip():
-                os.environ["SPEECHMATICS_API_KEY"] = api_key.strip()
-                logger.info("SPEECHMATICS_API_KEY loaded from config.json")
         
     def create_icon_image(self, recording=False):
         """Create system tray icon (red when recording, gray when idle)"""
@@ -177,13 +179,17 @@ class DictationApp:
         # Check for API key
         if not os.environ.get("SPEECHMATICS_API_KEY"):
             logger.error("SPEECHMATICS_API_KEY not set in environment")
-            self.show_notification("Error", "API key not found! Please set SPEECHMATICS_API_KEY in .env file")
+            self.show_notification("Error", "API key not found! Set it in config.json beside the application")
             return False
             
         logger.info("Starting backend process...")
         try:
             # Start backend with proper environment
             env = os.environ.copy()
+            # Mark as packaged launch so backend skips .env loading
+            env["SPEECHDICTATION_PACKAGED"] = "1"
+            # Propagate that API key origin is config.json (strict mode)
+            env["SPEECHDICTATION_FROM_CONFIG"] = os.environ.get("SPEECHDICTATION_FROM_CONFIG", "0")
             
             if sys.platform == "win32":
                 # Windows: use pythonw to avoid console window

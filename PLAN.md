@@ -180,6 +180,7 @@ Phase 5 — Packaging & Security
 - [ ] Secure API key entry and storage.
 - [ ] Auto-start option and crash-restart.
 - [ ] Acceptance: single installer sets up the full solution.
+- [x] EXE reads API key only from external config.json (no .env in packaged mode)
 
 Phase 6 — QA, Logs, and Telemetry
 - [ ] Logs: rotating files, redacting PII.
@@ -294,3 +295,51 @@ Packaging:
 - Phases 1-3 completed: Backend MVP, Text Injection Prototype, and Frontend Hotkey + Overlay are now functional.
 - Proceed to Phase 4: UX Hardening & RTL Excellence (add user settings, sound cues, digit conversion, etc.).
 - Test across common apps (Notepad, Word, VS Code, browsers) to ensure smooth experience.
+
+
+## 15) Suggestions and Next Improvements
+
+- Security and Key Management
+  - Move API key out of config.json into Windows Credential Manager and load it at runtime; keep config.json only for non-secrets (e.g., hotkey). Provide a small “first run” UI to capture and store the key securely. Wire through [python.load_api_key()](backend.py:416) to prefer secure storage, and deprecate file-based secrets.
+  - Add an optional passphrase-protected DPAPI fallback for environments without Credential Manager access.
+
+- Packaging, Updates, and Signing
+  - Code-sign the exe with a trusted certificate to avoid SmartScreen friction; integrate signing into CI after the PyInstaller step produced by [python.build_exe()](packager.py:39).
+  - Add an auto-update channel (e.g., WinSparkle or custom updater) with release notes and delta updates.
+  - Provide MSIX/MSI installer with Start-on-Login option and clean uninstall.
+
+- Hotkey and UX
+  - Add a Preferences dialog to edit hotkey, language, partials, digit mode, and latency settings at runtime, persisting to config.json.
+  - Implement Push-to-Talk (PTT) mode in addition to toggle, with long-press/hold behavior handled in [python.DictationApp.setup_hotkey()](ui.py:475).
+  - Detect hotkey conflicts and offer alternatives automatically.
+
+- Typing Engine and Text Fidelity
+  - Upgrade the typing engine to a diff strategy with minimal backspaces (LCS-based), guarding caret position and selection. Current injection path is centered in [python.DictationApp.type_text_unicode()](ui.py:359); add a keystroke-first path with clipboard fallback per app profile.
+  - Add punctuation and digit normalization pipeline (Latin↔Persian digits, verbal punctuation mapping).
+
+- Audio Robustness and Latency
+  - Add device picker and resilient fallback from PyAudio to sounddevice/Wasapi; expose in settings.
+  - Consider noise suppression (RNNoise/RTCNS) and AGC to improve accuracy under noisy conditions.
+  - Tune chunk size and buffering in [python.RealtimeTranscriber._runner()](backend.py:127) for consistent time-to-first-token.
+
+- Reliability and Recovery
+  - Add a watchdog to restart the backend if it stalls; UI already supervises via tray. Confirm graceful shutdowns across crashes.
+  - Strengthen backoff/retry and transient error handling in IPC paths [python.IPCServer._handle_message()](backend.py:335) and reconnection strategy in UI.
+
+- Observability and Logs
+  - Switch logs to RotatingFileHandler with size/time rotation; redact transcripts by default. Centralize log level control via config.
+  - Add simple metrics (time to first token, finalization latency, error counts) to a local dashboard or log.
+
+- Privacy Controls
+  - Provide an obvious privacy panel describing what is sent and what is not; add an option to locally disable logging of recognized text.
+
+- Testing and CI
+  - Add E2E UI automation tests (e.g., pywinauto/WinAppDriver) validating typing into Notepad/Word/VSCode.
+  - Unit tests for the delta-typing algorithm and IPC protocol; set up CI with pinned dependencies and a constraints/lock file.
+
+- Internationalization and Accessibility
+  - Multi-language UI with Persian-first defaults; right-to-left friendly overlay.
+  - Screen-reader labels and high-contrast tray icons for accessibility.
+
+- Configuration Model
+  - Introduce a typed config with validation (pydantic) and schema migration. Surface config state in a tray “About/Diagnostics” pane.
