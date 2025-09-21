@@ -12,6 +12,32 @@ import subprocess
 from pathlib import Path
 import socket
 
+# ---------- Config helpers ----------
+def get_app_dir() -> Path:
+    """Return directory for config when running source or frozen exe."""
+    if getattr(sys, 'frozen', False):
+        # PyInstaller onefile/onedir exe
+        return Path(sys.executable).parent
+    return Path(__file__).parent
+
+def load_config() -> Dict[str, Any]:
+    """Load config.json from application directory (no logging to avoid early logger ref)."""
+    cfg = {}
+    try:
+        cfg_path = get_app_dir() / "config.json"
+        if cfg_path.exists():
+            with open(cfg_path, "r", encoding="utf-8") as f:
+                cfg = json.load(f)
+        else:
+            # Dev fallback: look alongside source
+            dev_path = Path(__file__).parent / "config.json"
+            if dev_path.exists():
+                with open(dev_path, "r", encoding="utf-8") as f:
+                    cfg = json.load(f)
+    except Exception:
+        pass
+    return cfg
+
 # Install dependencies:
 # pip install pystray pillow keyboard websocket-client python-dotenv pyperclip pynput
 
@@ -27,7 +53,7 @@ try:
 except ImportError:
     print("Installing required packages...")
     subprocess.check_call([sys.executable, "-m", "pip", "install", 
-                          "pystray", "pillow", "keyboard", 
+                          "pystray", "pillow", "keyboard",  "pywin32"
                           "websocket-client", "python-dotenv", "pyperclip", "pynput"])
     import pystray
     from PIL import Image, ImageDraw
@@ -67,20 +93,35 @@ class DictationApp:
         self.is_recording = False
         self.icon: Optional[pystray.Icon] = None
         self.ws_url = "ws://127.0.0.1:8753"
-        self.hotkey = "ctrl+alt+d"
+        self.hotkey = "ctrl+`"
         self.backend_script = Path(__file__).parent / "backend.py"
         self.backend_ready = False
         self.last_activity_time = time.time()
         self.activity_monitor_thread = None
         self.monitoring = False
         
-        # Load environment variables
+        # Load environment variables (dev) and external config (packaged)
         env_path = Path(__file__).parent / ".env"
         if env_path.exists():
             load_dotenv(env_path)
             logger.info(f"Loaded .env from {env_path}")
         else:
-            logger.warning(f"No .env file found at {env_path}")
+            logger.info(f"No .env file found at {env_path}")
+
+        # Load config.json from app directory (for packaged exe and dev override)
+        cfg = load_config()
+        if isinstance(cfg, dict) and cfg:
+            # Apply hotkey override
+            hotkey_val = cfg.get("hotkey")
+            if isinstance(hotkey_val, str) and hotkey_val.strip():
+                self.hotkey = hotkey_val.strip()
+                logger.info(f"Hotkey set from config.json: {self.hotkey}")
+
+            # Apply API key override
+            api_key = cfg.get("api_key")
+            if isinstance(api_key, str) and api_key.strip():
+                os.environ["SPEECHMATICS_API_KEY"] = api_key.strip()
+                logger.info("SPEECHMATICS_API_KEY loaded from config.json")
         
     def create_icon_image(self, recording=False):
         """Create system tray icon (red when recording, gray when idle)"""

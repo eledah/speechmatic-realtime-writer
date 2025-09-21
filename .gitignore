@@ -1,1 +1,4 @@
 /.venv
+/build
+ui_debug.log
+ui_debug.log

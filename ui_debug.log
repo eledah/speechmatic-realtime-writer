@@ -1,40 +1,8 @@
-2025-09-21 14:53:54,013 - INFO - Loaded .env from c:\Users\Almahdi Laptop\Documents\GitHub\speechmatic-realtime-writer\.env
-2025-09-21 14:53:54,014 - INFO - Backend already running on port 8753
-2025-09-21 14:53:56,057 - INFO - Websocket connected
-2025-09-21 14:53:56,059 - INFO - WebSocket connected successfully
-2025-09-21 14:53:56,520 - INFO - Hotkey ctrl+alt+d registered
-2025-09-21 14:54:10,211 - INFO - Sent start command
-2025-09-21 14:54:18,922 - INFO - Typing Farsi text:  خوب یه
-2025-09-21 14:54:19,381 - INFO - Typing Farsi text:  دور
-2025-09-21 14:54:19,750 - INFO - Typing Farsi text:  دیگه
-2025-09-21 14:54:19,950 - INFO - Typing Farsi text:  ما
-2025-09-21 14:54:20,211 - INFO - Typing Farsi text:  تست
-2025-09-21 14:54:20,964 - INFO - Typing Farsi text:  کنیم
-2025-09-21 14:54:21,532 - INFO - Typing Farsi text:  که
-2025-09-21 14:54:21,759 - INFO - Typing Farsi text:  آیا
-2025-09-21 14:54:23,514 - INFO - Typing Farsi text:  امکان
-2025-09-21 14:54:24,282 - INFO - Typing Farsi text:  نوشتن
-2025-09-21 14:54:24,645 - INFO - Typing Farsi text:  فارسی
-2025-09-21 14:54:25,055 - INFO - Typing Farsi text:  هست یا
-2025-09-21 14:54:25,324 - INFO - Typing Farsi text:  خیر؟
-2025-09-21 14:54:30,479 - INFO - Typing Farsi text:  خوب
-2025-09-21 14:54:30,761 - INFO - Typing Farsi text:  به نظر
-2025-09-21 14:54:31,307 - INFO - Typing Farsi text:  میاد که
-2025-09-21 14:54:31,548 - INFO - Typing Farsi text:  میشه
-2025-09-21 14:54:32,384 - INFO - Typing Farsi text:  نوشت
-2025-09-21 14:54:32,752 - INFO - Typing Farsi text:  و
-2025-09-21 14:54:33,358 - INFO - Typing Farsi text:  اصلا
-2025-09-21 14:54:33,804 - INFO - Typing Farsi text:  نیازی
-2025-09-21 14:54:34,018 - INFO - Typing Farsi text:  نبود که
-2025-09-21 14:54:34,322 - INFO - Typing Farsi text:  وارد
-2025-09-21 14:54:34,802 - INFO - Typing Farsi text:  فضای
-2025-09-21 14:54:35,087 - INFO - Typing Farsi text:  برنامه
-2025-09-21 14:54:35,658 - INFO - Typing Farsi text:  نویسی
-2025-09-21 14:54:36,126 - INFO - Typing Farsi text:  ویندوز
-2025-09-21 14:54:36,842 - INFO - Typing Farsi text:  بشیم.
-2025-09-21 14:54:37,682 - INFO - Typing Farsi text:  خیلی
-2025-09-21 14:54:37,853 - INFO - Typing Farsi text:  ساده
-2025-09-21 14:54:38,556 - INFO - Typing Farsi text:  تر از
-2025-09-21 14:54:38,792 - INFO - Typing Farsi text:  این حرفا
-2025-09-21 14:54:39,200 - INFO - Typing Farsi text:  بود.
-2025-09-21 14:54:40,841 - INFO - Sent stop command
+2025-09-21 15:15:42,937 - INFO - Loaded .env from c:\Users\Almahdi Laptop\Documents\GitHub\speechmatic-realtime-writer\.env
+2025-09-21 15:15:42,937 - INFO - Backend already running on port 8753
+2025-09-21 15:15:44,970 - INFO - Websocket connected
+2025-09-21 15:15:44,972 - INFO - WebSocket connected successfully
+2025-09-21 15:15:45,140 - INFO - Hotkey ctrl+` registered
+2025-09-21 15:18:14,704 - INFO - Quitting application...
+2025-09-21 15:18:14,706 - INFO - WebSocket closed
+2025-09-21 15:18:15,099 - INFO - Quitting application...
