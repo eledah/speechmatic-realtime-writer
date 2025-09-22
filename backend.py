@@ -359,8 +359,7 @@ class IPCServer:
             )
             try:
                 self._transcriber.start(opts)
-                # Immediate feedback that start was requested; detailed states come from transcriber
-                await self._send({"type": "state", "status": "started"})
+                # State updates (starting/started/stopped) are emitted by the transcriber runner only
             except Exception as e:
                 logger.error(f"Failed to start transcriber: {e}")
                 self._transcriber = None

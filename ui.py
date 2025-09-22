@@ -93,13 +93,16 @@ class DictationApp:
         self.is_recording = False
         self.icon: Optional[pystray.Icon] = None
         self.ws_url = "ws://127.0.0.1:8753"
-        self.hotkey = "ctrl+`"
+        self.hotkey = "ctrl+q"
         self.backend_script = Path(__file__).parent / "backend.py"
         self.backend_ready = False
         self.last_activity_time = time.time()
         self.activity_monitor_thread = None
         self.monitoring = False
-        
+        self.is_starting = False
+        # Serialize clipboard usage to avoid interleaved save/restore races
+        self.clipboard_lock = threading.Lock()
+
         # Load .env only in development (not when running packaged/frozen)
         if not getattr(sys, 'frozen', False):
             env_path = Path(__file__).parent / ".env"
@@ -109,26 +112,33 @@ class DictationApp:
             else:
                 logger.info(f"No .env file found at {env_path}")
 
-        # Load config.json from app directory (for packaged exe and dev override)
+        # Load config.json (used for hotkey always; API key only when packaged)
         cfg = load_config()
         if isinstance(cfg, dict) and cfg:
-            # Apply hotkey override
+            # Apply hotkey override (both dev and packaged)
             hotkey_val = cfg.get("hotkey")
             if isinstance(hotkey_val, str) and hotkey_val.strip():
                 self.hotkey = hotkey_val.strip()
                 logger.info(f"Hotkey set from config.json: {self.hotkey}")
-# Apply API key override
-api_key = cfg.get("api_key")
-if isinstance(api_key, str) and api_key.strip():
-    os.environ["SPEECHMATICS_API_KEY"] = api_key.strip()
-    os.environ["SPEECHDICTATION_FROM_CONFIG"] = "1"
-    logger.info("SPEECHMATICS_API_KEY loaded from config.json")
+
+            # Apply API key only for packaged (frozen) runs
+            if getattr(sys, 'frozen', False):
+                api_key = cfg.get("api_key")
+                if isinstance(api_key, str) and api_key.strip():
+                    os.environ["SPEECHMATICS_API_KEY"] = api_key.strip()
+                    os.environ["SPEECHDICTATION_FROM_CONFIG"] = "1"
+                    logger.info("SPEECHMATICS_API_KEY loaded from config.json for packaged run")
 
         
-    def create_icon_image(self, recording=False):
-        """Create system tray icon (red when recording, gray when idle)"""
+    def create_icon_image(self, recording=False, starting=False):
+        """Create system tray icon (red when recording, orange when starting, gray when idle)"""
         size = 64
-        color = (255, 0, 0, 255) if recording else (128, 128, 128, 255)
+        if recording:
+            color = (255, 0, 0, 255)
+        elif starting:
+            color = (255, 165, 0, 255)
+        else:
+            color = (128, 128, 128, 255)
         
         image = Image.new('RGBA', (size, size), (255, 255, 255, 0))
         draw = ImageDraw.Draw(image)
@@ -170,33 +180,40 @@ if isinstance(api_key, str) and api_key.strip():
             logger.info("Backend already running on port 8753")
             self.backend_ready = True
             return True
-            
+
         if not self.backend_script.exists():
             logger.error(f"Backend script not found at {self.backend_script}")
             self.show_notification("Error", "Backend script not found!")
             return False
-            
-        # Check for API key
-        if not os.environ.get("SPEECHMATICS_API_KEY"):
-            logger.error("SPEECHMATICS_API_KEY not set in environment")
-            self.show_notification("Error", "API key not found! Set it in config.json beside the application")
+
+        # For packaged exe, require API key (from config.json set earlier); for dev, backend reads .env itself
+        is_packaged = getattr(sys, 'frozen', False)
+        if is_packaged and not os.environ.get("SPEECHMATICS_API_KEY"):
+            logger.error("Packaged run: SPEECHMATICS_API_KEY not set (expected via config.json)")
+            self.show_notification("Error", "API key not found! Place config.json beside the application.")
             return False
-            
+
         logger.info("Starting backend process...")
         try:
             # Start backend with proper environment
             env = os.environ.copy()
-            # Mark as packaged launch so backend skips .env loading
-            env["SPEECHDICTATION_PACKAGED"] = "1"
-            # Propagate that API key origin is config.json (strict mode)
-            env["SPEECHDICTATION_FROM_CONFIG"] = os.environ.get("SPEECHDICTATION_FROM_CONFIG", "0")
-            
+
+            # Only mark as packaged if actually running as frozen exe
+            if is_packaged:
+                env["SPEECHDICTATION_PACKAGED"] = "1"
+                # Ensure the origin flag is set only if we loaded from config
+                env["SPEECHDICTATION_FROM_CONFIG"] = os.environ.get("SPEECHDICTATION_FROM_CONFIG", "0")
+            else:
+                # In dev, explicitly clear the packaged flags to let backend load .env
+                env.pop("SPEECHDICTATION_PACKAGED", None)
+                env.pop("SPEECHDICTATION_FROM_CONFIG", None)
+
             if sys.platform == "win32":
-                # Windows: use pythonw to avoid console window
+                # Windows: use pythonw to avoid console window when available
                 python_exe = sys.executable.replace('python.exe', 'pythonw.exe')
                 if not Path(python_exe).exists():
                     python_exe = sys.executable
-                    
+
                 self.backend_process = subprocess.Popen(
                     [python_exe, str(self.backend_script)],
                     env=env,
@@ -213,7 +230,7 @@ if isinstance(api_key, str) and api_key.strip():
                     stderr=subprocess.PIPE,
                     cwd=str(self.backend_script.parent)
                 )
-            
+
             # Wait for backend to be ready
             max_attempts = 30  # 15 seconds timeout
             for i in range(max_attempts):
@@ -222,18 +239,23 @@ if isinstance(api_key, str) and api_key.strip():
                     logger.info("Backend started successfully and listening on port 8753")
                     self.backend_ready = True
                     return True
-                    
+
                 # Check if process died
                 if self.backend_process.poll() is not None:
                     stdout, stderr = self.backend_process.communicate()
-                    logger.error(f"Backend process died. stdout: {stdout.decode()}, stderr: {stderr.decode()}")
+                    try:
+                        s_out = stdout.decode(errors="ignore") if stdout else ""
+                        s_err = stderr.decode(errors="ignore") if stderr else ""
+                    except Exception:
+                        s_out, s_err = "", ""
+                    logger.error(f"Backend process died. stdout: {s_out}, stderr: {s_err}")
                     self.show_notification("Error", "Backend failed to start. Check logs.")
                     return False
-                    
+
             logger.error("Backend failed to start within timeout")
             self.show_notification("Error", "Backend timeout - check if port 8753 is in use")
             return False
-            
+
         except Exception as e:
             logger.error(f"Failed to start backend: {e}")
             self.show_notification("Error", f"Failed to start backend: {e}")
@@ -288,6 +310,7 @@ if isinstance(api_key, str) and api_key.strip():
         def on_error(ws, error):
             logger.error(f"WebSocket error: {error}")
             self.is_recording = False
+            self.is_starting = False
             self.update_icon()
             
             # Retry connection after error
@@ -298,6 +321,7 @@ if isinstance(api_key, str) and api_key.strip():
         def on_close(ws, close_status_code, close_msg):
             logger.info("WebSocket closed")
             self.is_recording = False
+            self.is_starting = False
             self.update_icon()
         
         def on_open(ws):
@@ -342,16 +366,21 @@ if isinstance(api_key, str) and api_key.strip():
         
         elif msg_type == "state":
             status = data.get("status")
-            if status == "started":
+            if status == "starting":
+                # Avoid flicker: if we've already transitioned to started (red),
+                # ignore a late-arriving 'starting' event.
+                if not self.is_recording:
+                    self.is_starting = True
+                    self.update_icon()
+            elif status == "started":
+                self.is_starting = False
                 self.is_recording = True
                 self.last_activity_time = time.time()
                 self.update_icon()
-                # Don't show notification every time - it's annoying
-                # self.show_notification("Dictation", "Recording started - speak now")
             elif status == "stopped":
+                self.is_starting = False
                 self.is_recording = False
                 self.update_icon()
-                # self.show_notification("Dictation", "Recording stopped")
         
         elif msg_type == "error":
             error_msg = data.get("message", "Unknown error")
@@ -363,39 +392,63 @@ if isinstance(api_key, str) and api_key.strip():
             self.update_icon()
     
     def type_text_unicode(self, text: str):
-        """Type Unicode text (including Farsi) using clipboard method"""
+        """Type Unicode text (including Farsi) using clipboard method with robust synchronization."""
         try:
             clean_text = text.strip()
             if not clean_text:
                 return
-                
+
             # Add space before if needed (for continuous dictation)
-            if clean_text[0] not in '.,!?;:،؛؟':
+            if clean_text and clean_text[0] not in '.,!?;:،؛؟':
                 clean_text = ' ' + clean_text
-            
+
             logger.info(f"Typing Farsi text: {clean_text}")
-            
-            # Method 1: Use clipboard (most reliable for Unicode)
-            old_clipboard = pyperclip.paste()  # Save current clipboard
-            try:
-                pyperclip.copy(clean_text)
-                time.sleep(0.05)  # Small delay for clipboard
-                
+
+            # Serialize clipboard operations to avoid races across rapid calls
+            with self.clipboard_lock:
+                # Save current clipboard safely
+                try:
+                    old_clipboard = pyperclip.paste()
+                except Exception:
+                    old_clipboard = None
+
+                # Put text on clipboard and verify it stuck
+                success = False
+                for _ in range(10):
+                    try:
+                        pyperclip.copy(clean_text)
+                        time.sleep(0.05)
+                        if pyperclip.paste() == clean_text:
+                            success = True
+                            break
+                    except Exception:
+                        time.sleep(0.05)
+
+                if not success:
+                    logger.warning("Clipboard verification failed; proceeding with paste anyway")
+
                 # Paste using keyboard shortcut
-                keyboard_controller.press(Key.ctrl)
-                keyboard_controller.press('v')
-                keyboard_controller.release('v')
-                keyboard_controller.release(Key.ctrl)
-                
-                time.sleep(0.05)  # Small delay
-                
-                # Restore old clipboard
-                pyperclip.copy(old_clipboard)
-            except Exception as e:
-                logger.error(f"Clipboard method failed: {e}")
-                # Fallback: try direct typing (may not work for all Unicode)
-                self.type_text_fallback(clean_text)
-                
+                try:
+                    keyboard_controller.press(Key.ctrl)
+                    keyboard_controller.press('v')
+                    keyboard_controller.release('v')
+                    keyboard_controller.release(Key.ctrl)
+                except Exception as e:
+                    logger.error(f"Failed to issue paste keystroke: {e}")
+                    # Fallback: try direct typing (may not work for all Unicode)
+                    self.type_text_fallback(clean_text)
+                    return
+
+                # Allow the target app enough time to read the clipboard before restoring
+                time.sleep(0.25 if success else 0.35)
+
+                # Restore old clipboard (if we captured it)
+                if old_clipboard is not None:
+                    try:
+                        pyperclip.copy(old_clipboard)
+                    except Exception as e:
+                        logger.debug(f"Failed to restore previous clipboard: {e}")
+
         except Exception as e:
             logger.error(f"Failed to type text: {e}")
     
@@ -424,6 +477,10 @@ if isinstance(api_key, str) and api_key.strip():
                 self.ws.send(json.dumps({"action": "stop"}))
                 logger.info("Sent stop command")
             else:
+                # Show starting state immediately; backend will send 'starting' then 'started'
+                self.is_starting = True
+                self.is_recording = False
+                self.update_icon()
                 options = {
                     "Language": "fa",
                     "EnablePartials": False,
@@ -438,9 +495,9 @@ if isinstance(api_key, str) and api_key.strip():
             self.show_notification("Error", f"Failed to toggle: {e}")
     
     def update_icon(self):
-        """Update system tray icon based on recording state"""
+        """Update system tray icon based on recording/starting state"""
         if self.icon:
-            self.icon.icon = self.create_icon_image(self.is_recording)
+            self.icon.icon = self.create_icon_image(self.is_recording, self.is_starting)
     
     def show_notification(self, title: str, message: str):
         """Show Windows notification"""
